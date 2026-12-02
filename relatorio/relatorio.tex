@@ -69,8 +69,7 @@
 \DeclareMathOperator*{\argmin}{arg\,min}
 
 \titulo{Forma de gotas pendentes como um problema de otimização: método do tiro, SLSQP e lagrangiano aumentado}
-\autor{Fabio Kauã Araujo da Silva -- 16311045 \\
-Gabriel Inumaru Esteves -- 15453487 \\
+\autor{Gabriel Inumaru Esteves -- 15453487 \\
 Kainã Alves Tureso -- 15466391 \\
 Matheus Spinelli de Paiva -- 14598682 \\
 Pedro Luís Anghievisck -- 15656521}
@@ -113,7 +112,7 @@ pelo método de Runge--Kutta de quarta ordem e usamos o método do tiro para imp
 volume. Em seguida discretizamos o perfil e minimizamos a energia com dois métodos: o
 SLSQP, um método de programação quadrática sequencial disponível no SciPy
 \parencite{kraft1988, virtanen2020}, e o método do lagrangiano aumentado, que
-implementamos a partir do Algoritmo 5.2 de \textcite{martins2021}. As soluções da EDO
+implementamos a partir do Algoritmo 5.2 de \textcite{martins2022}. As soluções da EDO
 servem de referência para validar a otimização, inclusive o multiplicador de
 Lagrange. Por fim, aplicamos a formulação variacional a uma gota tridimensional:
 primeiro com um bico circular, para comparar com a solução axissimétrica, e depois em
@@ -288,7 +287,7 @@ com $h\colon \mathbb{R}^n \to \mathbb{R}^{m_h}$ e $g\colon \mathbb{R}^n \to \mat
 O lagrangiano do Problema~\ref{prob:geral} é
 $\mathcal{L}(x, \lambda, \sigma) = f(x) + \lambda^{\mathsf T} h(x) + \sigma^{\mathsf T} g(x)$,
 em que $\lambda \in \mathbb{R}^{m_h}$ e $\sigma \in \mathbb{R}^{m_g}$ são os multiplicadores
-de Lagrange \parencite{martins2021}.
+de Lagrange \parencite{martins2022}.
 \end{definicao}
 
 \begin{teorema}[condições de Karush--Kuhn--Tucker]
@@ -305,7 +304,7 @@ $j$ \parencite[cap.~12]{nocedal2006}.
 Os métodos de programação quadrática sequencial (SQP) resolvem, a cada iteração, um
 subproblema formado por um modelo quadrático do lagrangiano e pela linearização das
 restrições, e atualizam uma aproximação da hessiana por fórmulas quasi-Newton
-\parencite{nocedal2006, martins2021}. O SLSQP \parencite{kraft1988}, usado aqui por meio
+\parencite{nocedal2006, martins2022}. O SLSQP \parencite{kraft1988}, usado aqui por meio
 de \code{scipy.optimize.minimize}, é uma implementação desse tipo em que o subproblema
 é resolvido como um problema de mínimos quadrados. Nesta seção descrevemos as peças
 do método, seguindo \textcite[cap.~18]{nocedal2006} e \textcite{kraft1988}.
@@ -386,7 +385,7 @@ mérito $\ell_1$ (penalidade exata)
 \end{equation}
 cujos minimizadores locais coincidem com as soluções do problema original quando cada
 peso $\rho_j$ é maior que o módulo do multiplicador correspondente
-\parencite[seção~15.4]{nocedal2006}. Os pesos são atualizados a partir dos
+\parencite[seção~15.4 e teorema~17.3]{nocedal2006}. Os pesos são atualizados a partir dos
 multiplicadores do subproblema, e o passo $\alpha_k \in (0, 1]$ é reduzido, por
 interpolação, até que $\phi$ diminua o suficiente. Com $B_k$ positiva definida e
 $\rho$ grande o bastante, $p_k$ é uma direção de descida de $\phi$. Diferente da
@@ -429,7 +428,7 @@ Algoritmo~\ref{alg:slsqp}.
 \subsection{Penalidade quadrática}
 
 Os métodos de penalidade trocam o problema com restrições por uma sequência de
-problemas sem restrições \parencite[seção~5.4]{martins2021}. Na penalidade quadrática,
+problemas sem restrições \parencite[seção~5.4]{martins2022}. Na penalidade quadrática,
 minimiza-se
 \begin{equation}
   \hat f(x; \mu) = f(x) + \frac{\mu}{2} \sum_{j} h_j(x)^2
@@ -460,11 +459,11 @@ $\lambda_j^* \approx \lambda_j + \mu h_j(x)$ e a atualização
 \end{equation}
 Daí vem $h_j \approx (\lambda_j^* - \lambda_j)/\mu$: à medida que a estimativa do
 multiplicador melhora, a violação diminui sem que $\mu$ precise crescer
-indefinidamente \parencite{martins2021}. O método completo está no
+indefinidamente \parencite{martins2022}. O método completo está no
 Algoritmo~\ref{alg:lagrangiano-aumentado}.
 
 \begin{algorithm}[H]
-\caption{Método do lagrangiano aumentado \parencite[Alg.~5.2]{martins2021}}
+\caption{Método do lagrangiano aumentado \parencite[Alg.~5.2]{martins2022}}
 \label{alg:lagrangiano-aumentado}
 \begin{algorithmic}[1]
   \Require ponto inicial $x_0$; multiplicadores $\lambda_0 = 0$; penalidade inicial
@@ -485,7 +484,7 @@ Restrições de desigualdade podem ser incluídas trocando, em
 \eqref{eq:lagrangiano-aumentado}, cada $h_j$ por
 $\bar g_j(x) = \max\left(g_j(x), -\sigma_j/\mu\right)$ e atualizando
 $\sigma \gets \sigma + \mu \bar g(x) = \max\left(0, \sigma + \mu g(x)\right)$
-\parencite{rockafellar1973, martins2021}.
+\parencite{rockafellar1973, martins2022}.
 
 Os subproblemas do Algoritmo~\ref{alg:lagrangiano-aumentado} não têm restrições, a
 menos de limites simples nas variáveis. Para eles usamos o L-BFGS-B
@@ -693,7 +692,7 @@ Foram usadas quatro abordagens:
     $\nabla\Eh$ e $\nabla\Vh$.
   \item \textbf{Lagrangiano aumentado} (\code{find\_droplet\_augmented\_lagrangian}):
     aplica o Algoritmo~\ref{alg:lagrangiano-aumentado} ao Problema~\ref{prob:discreto}.
-    Seguindo a recomendação de \textcite[Dica 5.3]{martins2021} de normalizar as
+    Seguindo a recomendação de \textcite[Dica 5.3]{martins2022} de normalizar as
     restrições, usamos $h(x) = \Vh(x)/\Vh_0 - 1$. Os subproblemas são resolvidos pelo
     L-BFGS-B com o gradiente exato de \eqref{eq:energia-segmento} e
     \eqref{eq:volume-segmento}, e os limites $x_i \ge -1 + 10^{-8}$ ficam a cargo do
@@ -717,7 +716,7 @@ Para reproduzir os resultados, a partir da raiz do repositório:
 
 \begin{enumerate}
   \item \textbf{Testes} (\code{python -m pytest tests -q}): conferem as correções do
-    código e o lagrangiano aumentado, inclusive o Exemplo 5.8 de \textcite{martins2021}.
+    código e o lagrangiano aumentado, inclusive o Exemplo 5.8 de \textcite{martins2022}.
   \item \textbf{Comparação rápida} (\code{python augmented\_lagrangian.py}, de dentro
     de \code{src/2D}): compara a EDO, o SLSQP e o lagrangiano aumentado para
     $\Vh = \Vh^*/3$.
@@ -785,7 +784,7 @@ Os dois pontos coincidem com os valores anotados em \code{run/pendant.py}.
 \subsection{Validação do lagrangiano aumentado}
 
 Antes de aplicar o método à gota, conferimos a implementação no Exemplo 5.8 de
-\textcite{martins2021}: minimizar $x_1 + 2x_2$ sujeito a $x_1^2/4 + x_2^2 - 1 = 0$,
+\textcite{martins2022}: minimizar $x_1 + 2x_2$ sujeito a $x_1^2/4 + x_2^2 - 1 = 0$,
 com $\mu_0 = \num{0.5}$ e $\rho = \num{1.1}$, partindo de $x_0 = (0, 0)$. A solução
 exata é $x^* = (-\sqrt 2, -1/\sqrt 2)$, com multiplicador $\lambda^* = \sqrt 2$. A
 Tabela~\ref{tab:exemplo} compara os valores de $\mu_k$ e $\lambda_k$ mostrados na
@@ -795,7 +794,7 @@ um erro de \num{4.1e-9}.
 
 \begin{table}[H]
   \centering
-  \caption{Exemplo 5.8 de \textcite{martins2021}: penalidade $\mu_k$ e multiplicador
+  \caption{Exemplo 5.8 de \textcite{martins2022}: penalidade $\mu_k$ e multiplicador
     $\lambda_k$ usados no subproblema $k$ (Autoria própria)}
   \label{tab:exemplo}
   \input{tabelas/exemplo_livro.tex}
@@ -819,7 +818,7 @@ convergem rapidamente para $x^*$.
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.55\textwidth]{slsqp_livro.pdf}
-  \caption{Iterados do SLSQP no Exemplo 5.8 de \textcite{martins2021}, sobre as curvas
+  \caption{Iterados do SLSQP no Exemplo 5.8 de \textcite{martins2022}, sobre as curvas
     de nível de $f(x) = x_1 + 2x_2$ (Autoria própria)}
   \label{fig:slsqp-livro}
 \end{figure}
@@ -1137,7 +1136,7 @@ gravitacional com uma restrição de volume. A formulação variacional transfor
 problema clássico de capilaridade em um problema de otimização não linear com uma
 restrição de igualdade, cujo multiplicador de Lagrange é a pressão no bico.
 
-Implementamos o método do lagrangiano aumentado de \textcite{martins2021} com o SciPy,
+Implementamos o método do lagrangiano aumentado de \textcite{martins2022} com o SciPy,
 usando o L-BFGS-B nos subproblemas, e o validamos reproduzindo o Exemplo 5.8 do livro.
 Aplicado à gota, ele chegou à mesma solução discreta que o SLSQP e reproduziu a forma e
 a pressão dadas pela EDO, com erro de segunda ordem no número de pontos. Com o
