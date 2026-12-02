@@ -1,0 +1,639 @@
+% Apresentação do trabalho final de Otimização Não Linear (até 12 min), tema Berlin.
+% Compilar de dentro de slides-berlin/:  pdflatex slides && pdflatex slides
+% Figuras em figuras/: PDFs do relatório, quadros PNG dos vídeos e figuras novas em matplotlib.
+% Foto real da gota: salve como figuras/gota_real.jpg (sem ela aparece um aviso no slide).
+\documentclass[aspectratio=169, 11pt]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+\sisetup{output-decimal-marker = {,}, group-digits = none}
+
+\usetheme[compress]{Berlin}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{\begin{beamercolorbox}[wd=\paperwidth, ht=2.5ex, dp=1ex, right]{section in head/foot}%
+    \insertshortauthor\hfill\insertshorttitle\hspace{2em}\insertframenumber/\inserttotalframenumber\hspace{1em}%
+  \end{beamercolorbox}}}
+
+\graphicspath{{figuras/}}
+
+% quadros dos vídeos têm fundo escuro: ficam numa caixa escura
+\definecolor{fundovideo}{HTML}{0F1217}
+\newcommand{\quadro}[2][\linewidth]{%
+  {\setlength{\fboxsep}{0pt}\colorbox{fundovideo}{\includegraphics[width=#1]{#2}}}}
+\newcommand{\destaque}[1]{\par\smallskip\begin{beamercolorbox}[wd=\linewidth, sep=6pt]{block body}#1\end{beamercolorbox}\smallskip}
+
+\floatname{algorithm}{Algoritmo}
+\algrenewcommand\algorithmicrequire{\textbf{Entradas:}}
+\algrenewcommand\algorithmicensure{\textbf{Saídas:}}
+\algrenewcommand\algorithmicwhile{\textbf{enquanto}}
+\algrenewcommand\algorithmicdo{\textbf{faça}}
+\algrenewcommand\algorithmicend{\textbf{fim}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\title[Gotas pendentes e otimização]{Forma de gotas pendentes como um problema de otimização}
+\subtitle{Método do tiro, SLSQP e lagrangiano aumentado}
+\author[Esteves, Tureso, Paiva, Anghievisck]{Gabriel Inumaru Esteves \and Kainã Alves Tureso \and
+        Matheus Spinelli de Paiva \and Pedro Luís Anghievisck}
+\institute{Otimização Não Linear \,·\, ICMC -- USP São Carlos}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% =====================================================================
+\section{Introdução}
+% =====================================================================
+
+\begin{frame}{O que são gotas pendentes}
+  \begin{columns}[c]
+    \column{0.52\textwidth}
+      \begin{itemize}
+        \item Gota de líquido presa na ponta de um bico (agulha, torneira, conta-gotas).
+        \item Duas forças disputam a forma:
+          \begin{itemize}
+            \item \textbf{tensão superficial}: reduz a área da interface;
+            \item \textbf{gravidade}: puxa o líquido para baixo e alonga a gota.
+          \end{itemize}
+        \item Para cada volume há uma forma de equilíbrio, até um
+          \alert{volume máximo}: acima dele a gota se solta.
+      \end{itemize}
+    \column{0.44\textwidth}\centering
+      \IfFileExists{figuras/gota_real.jpg}{%
+        \includegraphics[height=0.62\textheight]{gota_real.jpg}\\[2pt]
+        {\tiny Fonte: \emph{(preencher crédito da foto)}}}{%
+        \fbox{\parbox[c][0.55\textheight][c]{0.85\linewidth}{\centering\small
+          Foto real de uma gota pendente\\[4pt]\scriptsize
+          salve em \texttt{figuras/gota\_real.jpg}}}}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Aplicações}
+  \begin{columns}[t]
+    \column{0.48\textwidth}
+      \begin{block}{Tensiometria de gota pendente}
+        Fotografa-se a gota e ajusta-se $\gamma$ até o perfil teórico coincidir
+        com o observado. Tintas, surfactantes, alimentos, petróleo
+        (tensão óleo/água).
+      \end{block}
+      \begin{block}{Dosagem por gotas}
+        Conta-gotas, colírios, pipetas: o volume que se solta é o
+        volume máximo de equilíbrio.
+      \end{block}
+    \column{0.48\textwidth}
+      \begin{block}{Jato de tinta e microfluídica}
+        Formação e desprendimento de gotas na ponta de bicos.
+      \end{block}
+      \begin{block}{Geometrias sem simetria}
+        Bicos não circulares e gotas encostadas em paredes: a EDO
+        axissimétrica deixa de valer, a otimização continua valendo.
+      \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Modelagem matemática}
+% =====================================================================
+\subsection{Problema contínuo}
+
+% M1
+\begin{frame}{Energia, volume e o problema de minimização}
+  Superfície livre $S$, líquido $\Omega$, $z$ medido a partir do plano do bico
+  (para cima; a gota fica em $z < 0$):
+  \[
+    E = \gamma\,\underbrace{\int_S dA}_{\text{área}}
+      + \underbrace{\int_\Omega \Delta\rho\, g\, z\, dV}_{\text{energia potencial}},
+    \qquad
+    V = \int_\Omega dV
+  \]
+  \destaque{\centering Dado $V_0 > 0$: \quad
+    \textbf{minimizar} $E(S)$ entre as superfícies $S$ presas à borda do bico,
+    \quad \textbf{sujeito a} $V(S) = V_0$.}
+  \begin{itemize}
+    \item Uma restrição de igualdade; o multiplicador $\lambda$ terá significado físico.
+  \end{itemize}
+\end{frame}
+
+% M2
+\begin{frame}{Teorema da divergência: tudo em $dA$}
+  Com $\nabla\cdot(\tfrac{z^2}{2}\mathbf e_z) = z$ e $\nabla\cdot\mathbf x = 3$:
+  \[
+    \int_\Omega z\, dV = \oint_{\partial\Omega} \frac{z^2}{2}\, n_z\, dA,
+    \qquad
+    V = \frac13 \oint_{\partial\Omega} \mathbf x\cdot\mathbf n\, dA
+  \]
+  $\partial\Omega$ = superfície livre $S$ + disco do bico em $z = 0$, onde
+  $z^2 = 0$ e $\mathbf x\cdot\mathbf n = z = 0$ $\Rightarrow$ o disco não contribui.
+
+  \medskip
+  Adimensionalizando pelo raio do bico $a$ ($\hat E = E/\gamma a^2$, $\hat V = V/a^3$):
+  \destaque{\[
+    \hat E = \int_S dA + \frac{B}{2}\int_S z^2\, n_z\, dA,
+    \qquad
+    \hat V = \frac13\int_S \mathbf x\cdot\mathbf n\, dA,
+    \qquad B = \frac{\Delta\rho\, g\, a^2}{\gamma}
+  \]}
+\end{frame}
+
+\subsection{Discretização 2D}
+
+% M3
+\begin{frame}{Discretização 2D: integrais de contorno em função do raio}
+  Gota axissimétrica: perfil $(r(s), z(s))$, superfície de revolução com $dA = 2\pi r\, ds$.
+  Percorrendo o perfil da borda ao eixo, $n_z\, ds = dr$ e $n_r\, ds = -dz$:
+  \[
+    \frac{\hat E}{\pi} = \int 2r\, ds + B\int z^2\, r\, dr,
+    \qquad
+    \hat V = \frac{2\pi}{3}\int \big(z\, dr - r\, dz\big)\, r
+  \]
+  Perfil $\approx$ poligonal $P_0, \dots, P_{N-1}$; cada segmento gira e gera um
+  tronco de cone:
+  \[
+    \frac{\hat E}{\pi} = \sum_{\text{seg}} \frac{\hat E_{\text{seg}}}{\pi},
+    \qquad \hat V = \sum_{\text{seg}} \hat V_{\text{seg}}
+  \]
+  {\small Cada integral de segmento é calculada no elemento master (próximo slide).}
+\end{frame}
+
+% M4
+\begin{frame}{Elemento master para o segmento de reta}
+  \centering
+  \includegraphics[width=0.74\linewidth]{master_segmento.png}
+  \[
+    \int_{\text{seg}} f\, ds = \frac{\ell}{2}\int_{-1}^{1} f\big(P(\xi)\big)\, d\xi
+    \approx \frac{\ell}{2}\sum_{k=1}^{3} w_k\, f\big(P(\xi_k)\big)
+  \]
+  {\small Gauss--Legendre de 3 pontos é exata até grau 5; os integrandos têm grau $\le 3$.}
+\end{frame}
+
+% M5
+\begin{frame}{Equações discretizadas e o problema 2D}
+  Para um segmento $(r_1, z_1) \to (r_2, z_2)$ de comprimento $\ell$ (quadratura exata):
+  {\small\begin{align*}
+    \frac{\hat E_{\text{seg}}}{\pi} &= \ell\,(r_1 + r_2) + \frac{B}{12}(r_2 - r_1)
+      \big[ r_1 (3z_1^2 + 2z_1z_2 + z_2^2) + r_2 (z_1^2 + 2z_1z_2 + 3z_2^2) \big] \\
+    \hat V_{\text{seg}} &= \frac{2\pi}{3}\Big[\frac{(z_1 - z_2)(r_1^2 + r_1r_2 + r_2^2)}{3}
+      + \frac{(r_2 - r_1)(2r_1z_1 + r_1z_2 + r_2z_1 + 2r_2z_2)}{6}\Big]
+  \end{align*}}
+  \destaque{\[
+    \min_{x\in\mathbb R^{N}} \; \frac{\hat E(x)}{\pi}
+    \quad \text{s.a.} \quad
+    \hat V(x) = V_0,\qquad x_0 = 0,\qquad x_i \ge -1 + 10^{-8},\ \ i = 1,\dots,N-1
+  \]}
+  {\small $N = 30$; fórmulas fechadas $\Rightarrow$ gradiente exato.}
+\end{frame}
+
+% M6
+\begin{frame}{Variáveis de decisão: método das espinhas (2D)}
+  \begin{columns}[c]
+    \column{0.55\textwidth}
+      \begin{itemize}
+        \item Partida: calota esférica de centro $c = (0, -h)$, com $h$ ajustado
+          para a poligonal já ter volume $V_0$ (começa viável).
+        \item Cada ponto só anda sobre a sua \textbf{espinha}, a reta que o liga a $c$:
+          \[ P_i(x) = P_i^0 + x_i\,(P_i^0 - c) \]
+        \item Uma variável por ponto: $x \in \mathbb R^N$.
+        \item $x_0 = 0$: ponto preso à borda do bico.
+        \item $x_i > -1$: o ponto não atravessa o centro.
+        \item Regra da cadeia: $\partial P_i/\partial x_i = P_i^0 - c$.
+      \end{itemize}
+    \column{0.42\textwidth}\centering
+      \includegraphics[width=\linewidth, height=0.72\textheight, keepaspectratio]{parametrizacao_radial.png}
+  \end{columns}
+\end{frame}
+
+\subsection{Discretização 3D}
+
+% M7
+\begin{frame}[shrink=4]{Discretização em triângulos (3D) e elemento master}
+  \begin{columns}[c]
+    \column{0.52\textwidth}\centering
+      \includegraphics[width=\linewidth]{master_triangulo.png}
+    \column{0.46\textwidth}
+      \begin{itemize}
+        \item Calota com $n_a$ anéis $\times$ $n_s$ setores; vértices em espinhas
+          até o centro da esfera; anel do bico fixo.
+        \item Por triângulo $(a, b, c)$, $N = (b-a)\times(c-a)$:
+      \end{itemize}
+      {\small\[
+        \int_T f\, dA \approx \frac{|N|}{2}\sum_{p=1}^{4} w_p\, f\big(T(\xi_p, \eta_p)\big)
+      \]
+      \[
+        \hat E_T = \frac{|N|}{2} + \frac{B}{4}\,N_z \sum_p w_p\, z(\xi_p)^2
+      \]
+      \[ \hat V_T = \frac{a\cdot(b\times c)}{6} \]}
+      {\small Strang--Fix de 4 pontos: exata até grau 3.}
+  \end{columns}
+\end{frame}
+
+% M8
+\begin{frame}{Problema discretizado 3D}
+  \destaque{\[
+    \min_{x\in\mathbb R^{n}}\ \hat E(x) = \sum_T \Big[\frac{|N_T|}{2}
+      + \frac{B}{4} N_{T,z} \sum_p w_p\, z_T(\xi_p)^2\Big]
+  \]
+  \[
+    \text{s.a.}\quad \hat V(x) = \sum_T \frac{a_T\cdot(b_T\times c_T)}{6} = V_0,
+    \qquad x_i \ge -1 + 10^{-8}
+  \]
+  \[
+    \text{com parede } \hat x \le w: \quad
+    (e_x\cdot d_i)\, x_i \le w - e_x\cdot c - e_x\cdot d_i,\qquad d_i = P_i^0 - c
+  \]}
+  \begin{itemize}
+    \item Bico circular ou quadrado $[-1,1]^2$: anel do bico fixo.
+    \item Parede: restrições \alert{lineares} em $x_i$ (cada vértice anda numa reta).
+    \item Malha $12\times24$: $n = 265$ variáveis; com $w = 1$, 121 desigualdades.
+    \item Gradiente exato: $\partial|N|/\partial b = v\times n$, \
+      $\partial \hat V_T/\partial a = (b\times c)/6$, \dots
+  \end{itemize}
+\end{frame}
+
+\subsection{Young--Laplace}
+
+% M9
+\begin{frame}{Lei de Young--Laplace e o PVI}
+  \[
+    \Delta p = \gamma\Big(\frac1{R_1} + \frac1{R_2}\Big) = \gamma\,\kappa,
+    \qquad \Delta p(z) = \Delta p_0 - \Delta\rho\, g\, z
+  \]
+  Perfil parametrizado pelo arco $s$ a partir do ápice, $\theta$ = ângulo da tangente,
+  $A = a\,\Delta p_0/\gamma$:
+  \destaque{\[
+    r' = \cos\theta,\quad z' = \sin\theta,\quad
+    \theta' = A - Bz - \frac{\sin\theta}{r},\quad
+    V' = \pi r^2\sin\theta,\quad S' = 2\pi r
+  \]}
+  \begin{itemize}
+    \item Ápice singular ($\sin\theta/r = 0/0$): parte de $s = \varepsilon$ com a série
+      $r \approx \varepsilon - \tfrac{A^2\varepsilon^3}{24}$,
+      $z \approx \tfrac{A\varepsilon^2}{4}$,
+      $\theta \approx \tfrac{A\varepsilon}{2} - \tfrac{AB\varepsilon^3}{16}$.
+    \item RK4 ($\Delta s = 10^{-3}$) até $r = 1$; o \textbf{tiro} ajusta $A$
+      (secante) até $V(A) = V_0$.
+  \end{itemize}
+\end{frame}
+
+% M10
+\begin{frame}{O parâmetro $A$ e o multiplicador de Lagrange}
+  Primeira variação para um deslocamento normal $\delta n$ da superfície:
+  \[
+    \delta \hat E = \int_S (\kappa + B z)\,\delta n\, dA,
+    \qquad
+    \delta \hat V = \int_S \delta n\, dA
+  \]
+  Multiplicadores de Lagrange: $\delta\hat E = \lambda\,\delta\hat V$ para todo $\delta n$
+  \[
+    \Rightarrow\quad \kappa + B z = \lambda \quad\text{em } S
+    \qquad\text{(Young--Laplace adimensional)}
+  \]
+  No ápice, $z = -d$ e $\kappa = A$:
+  \destaque{\centering
+    $\lambda = A - B\,d$ \;=\; diferença de pressão adimensional no plano do bico}
+  {\small No problema 2D (energia dividida por $\pi$): $\lambda = (A - Bd)/\pi$.
+   Serve para validar os otimizadores contra o PVI.}
+\end{frame}
+
+% M11
+\begin{frame}{Parâmetros utilizados}
+  \centering
+  \begin{tabular}{lll}
+    \toprule
+    Grandeza & Valor & Observação \\
+    \midrule
+    Tensão superficial $\gamma$ & \SI{0.0728}{N/m} & água/ar a \SI{20}{\celsius} \\
+    Diferença de densidade $\Delta\rho$ & \SI{1000}{kg/m^3} & água $-$ ar \\
+    Gravidade $g$ & \SI{9.81}{m/s^2} & \\
+    Raio do bico $a$ & \SI{1}{mm} & escala de comprimento \\
+    \midrule
+    Número de Bond $B = \dfrac{\Delta\rho\, g\, a^2}{\gamma}$ & \num{0.134753} & gravidade / tensão superficial \\[6pt]
+    Pressão no ápice $A = \dfrac{a\,\Delta p_0}{\gamma}$ & incógnita & parâmetro de tiro \\
+    \bottomrule
+  \end{tabular}
+
+  \medskip
+  {\small Comprimento capilar $\ell_c = \sqrt{\gamma/\Delta\rho g} \approx \SI{2.7}{mm}$,
+  \ $B = (a/\ell_c)^2$.}
+\end{frame}
+
+% =====================================================================
+\section{Métodos de otimização}
+% =====================================================================
+\subsection{Lagrangiano aumentado}
+
+\begin{frame}{Lagrangiano aumentado}
+  \[
+    \hat f(x; \lambda, \mu) = f(x) + \lambda^{\mathsf T} h(x) + \frac{\mu}{2}\|h(x)\|^2
+  \]
+  \begin{columns}[t]
+    \column{0.5\textwidth}
+      \textbf{Algoritmo} (Martins \& Ning, Alg.~5.2)
+      \begin{enumerate}
+        \item $x_k^* = \argmin_x \hat f(x; \lambda_k, \mu_k)$ \ (L-BFGS-B)
+        \item $\lambda_{k+1} = \lambda_k + \mu_k\, h(x_k^*)$
+        \item $\mu_{k+1} = \rho\,\mu_k$
+      \end{enumerate}
+      {\small $h \approx (\lambda^* - \lambda)/\mu$: viabilidade sem $\mu \to \infty$.}
+    \column{0.48\textwidth}
+      \textbf{Parâmetros utilizados}
+      \begin{itemize}
+        \item $h(x) = \hat V(x)/V_0 - 1$ (normalizada)
+        \item $\lambda_0 = 0$, \ $\mu_0 = 1000$, \ $\rho = 2$
+        \item parada: $|h| \le 10^{-10}$
+        \item salvaguardas: $\mu \le 10^{12}$, parada por estagnação
+        \item limites $x_i \ge -1 + 10^{-8}$ no L-BFGS-B
+        \item validado no Ex.~5.8: 19 iterações, erro $4\cdot10^{-9}$
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\subsection{SLSQP}
+
+\begin{frame}{SLSQP (1/6): problema geral e condições KKT}
+  \[ \min_{x\in\mathbb R^n}\ f(x) \quad \text{s.a.} \quad h(x) = 0,\quad g(x) \le 0 \]
+  \[ \mathcal{L}(x, \lambda, \sigma) = f(x) + \lambda^{\mathsf T} h(x) + \sigma^{\mathsf T} g(x) \]
+  \destaque{
+    \[
+      \nabla f + J_h^{\mathsf T}\lambda + J_g^{\mathsf T}\sigma = 0,\quad
+      h = 0,\quad g \le 0,\quad \sigma \ge 0,\quad \sigma_j\, g_j = 0
+    \]}
+  SLSQP $=$ \emph{Sequential Least SQuares Programming} (Kraft, 1988):
+  um método SQP com quatro peças
+  \begin{enumerate}
+    \item subproblema quadrático (Newton nas KKT);
+    \item hessiana por BFGS amortecido;
+    \item subproblema resolvido como mínimos quadrados;
+    \item busca linear com função de mérito $\ell_1$.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[shrink=6]{SLSQP (2/6): SQP é Newton nas condições KKT}
+  \begin{columns}[c]
+    \column{0.58\textwidth}
+      Só igualdades: $F(x, \lambda) = \big(\nabla f + J_h^{\mathsf T}\lambda,\ h\big) = 0$.
+      Passo de Newton a partir de $(x_k, \lambda_k)$:
+      \[
+        \begin{bmatrix} H_k & J_h^{\mathsf T} \\ J_h & 0 \end{bmatrix}
+        \begin{bmatrix} p_k \\ \lambda_{k+1} \end{bmatrix}
+        = -\begin{bmatrix} \nabla f_k \\ h_k \end{bmatrix},
+        \quad H_k = \nabla^2_{xx}\mathcal{L}
+      \]
+      \destaque{São as KKT do subproblema quadrático:
+        \[ \min_p\ \nabla f_k^{\mathsf T} p + \tfrac12 p^{\mathsf T} H_k p \]
+        \[ \text{s.a.}\ \ h_k + J_{h,k}\, p = 0,\quad g_k + J_{g,k}\, p \le 0 \]}
+      {\small O subproblema escolhe o conjunto ativo; perto da solução, convergência superlinear.}
+    \column{0.40\textwidth}\centering
+      \includegraphics[width=\linewidth]{sqp_passo.png}\\
+      {\scriptsize Um passo no Ex.~5.8 com $B_k = I$}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{SLSQP (3/6): aproximação da hessiana (BFGS amortecido)}
+  $B_k \approx \nabla^2_{xx}\mathcal{L}$, \ $B_0 = I$, \
+  $s_k = x_{k+1} - x_k$, \
+  $y_k = \nabla_x\mathcal{L}(x_{k+1}, \lambda_{k+1}) - \nabla_x\mathcal{L}(x_k, \lambda_{k+1})$
+
+  \medskip
+  $\nabla^2_{xx}\mathcal L$ só precisa ser positiva nas direções tangentes:
+  $s_k^{\mathsf T} y_k$ pode ser $< 0$. Correção de Powell:
+  \[
+    r_k = \theta_k y_k + (1 - \theta_k) B_k s_k,\qquad
+    \theta_k = \begin{cases}
+      1, & s^{\mathsf T} y \ge 0{,}2\, s^{\mathsf T} B s \\[2pt]
+      \dfrac{0{,}8\, s^{\mathsf T} B s}{s^{\mathsf T} B s - s^{\mathsf T} y}, & \text{caso contrário}
+    \end{cases}
+  \]
+  \destaque{\[
+    B_{k+1} = B_k - \frac{B_k s_k s_k^{\mathsf T} B_k}{s_k^{\mathsf T} B_k s_k}
+      + \frac{r_k r_k^{\mathsf T}}{s_k^{\mathsf T} r_k},
+    \qquad s_k^{\mathsf T} r_k \ge 0{,}2\, s_k^{\mathsf T} B_k s_k > 0
+  \]}
+  {\small Atenção: $B_k$ (hessiana) $\neq$ $B$ (número de Bond).}
+\end{frame}
+
+\begin{frame}{SLSQP (4/6): o subproblema como mínimos quadrados}
+  $B_k = L D L^{\mathsf T}$ ($L$ triangular unitária, $D$ diagonal positiva), fatores
+  atualizados diretamente. Completando o quadrado:
+  \[
+    \nabla f^{\mathsf T} p + \tfrac12 p^{\mathsf T} L D L^{\mathsf T} p
+    = \tfrac12 \big\| D^{1/2} L^{\mathsf T} p + D^{-1/2} L^{-1} \nabla f \big\|^2 + \text{cte}
+  \]
+  \begin{center}
+    mínimos quadrados com restrições lineares (LSEI)\\[2pt]
+    $\downarrow$ elimina as igualdades\\[2pt]
+    mínimos quadrados só com desigualdades (LSI)\\[2pt]
+    $\downarrow$\\[2pt]
+    \textbf{NNLS}: variáveis não negativas, conjunto ativo (Lawson--Hanson)
+  \end{center}
+  {\small Limites $\ell \le x \le u$ entram como desigualdades lineares a mais.}
+\end{frame}
+
+\begin{frame}{SLSQP (5/6): busca linear com função de mérito}
+  \destaque{\[
+    \phi(x; \rho) = f(x) + \sum_j \rho_j |h_j(x)| + \sum_j \rho_j \max\big(0, g_j(x)\big)
+  \]}
+  \begin{itemize}
+    \item Penalidade exata $\ell_1$: com $\rho_j > |\lambda_j|$, os mínimos locais de $\phi$
+      são as soluções do problema.
+    \item Pesos $\rho$ atualizados a partir dos multiplicadores do subproblema.
+    \item $\alpha_k \in (0, 1]$ reduzido por interpolação até $\phi$ diminuir o suficiente.
+    \item Com $B_k \succ 0$ e $\rho$ grande, $p_k$ é direção de descida de $\phi$.
+    \item $\rho$ não precisa ir a infinito: a penalidade só aceita ou recusa passos;
+      quem impõe as restrições é o subproblema.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SLSQP (6/6): algoritmo completo e uso}
+  \begin{columns}[t]
+    \column{0.55\textwidth}
+      \footnotesize
+      \begin{algorithmic}[1]
+        \Require $x_0$; $B_0 = I$; pesos $\rho_0$; \texttt{ftol}
+        \Ensure $x^*$, $\lambda^*$, $\sigma^*$
+        \While{não convergiu}
+          \State resolve o subproblema (NNLS) $\Rightarrow p_k, \lambda_{k+1}, \sigma_{k+1}$
+          \State atualiza $\rho$ a partir de $|\lambda_{k+1}|$, $|\sigma_{k+1}|$
+          \State $\alpha_k$: reduz $\phi(x_k + \alpha_k p_k; \rho)$ \Comment{busca linear}
+          \State $x_{k+1} \gets x_k + \alpha_k p_k$
+          \State $B_{k+1}$ por BFGS amortecido
+        \EndWhile
+      \end{algorithmic}
+    \column{0.43\textwidth}
+      \small\textbf{Na prática}
+      \begin{itemize}
+        \item \texttt{scipy.optimize.minimize}, \texttt{ftol} $= 10^{-12}$
+        \item Gradiente exato. 3D, $8\times16$:
+          \SI{2.8}{s} $\to$ \SI{0.22}{s}
+        \item Energia escalada por $0{,}01$: com $B_0 = I$ o volume
+          pulava de 20 para 35,4
+        \item \texttt{res.multipliers} $=$ pressão
+        \item Subproblema denso: $O(n^3)$
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Resultados e conclusão}
+
+% [0:30]
+\begin{frame}{Referência: método do tiro (PVI)}
+  \begin{columns}[c]
+    \column{0.36\textwidth}\centering
+      \includegraphics[height=0.68\textheight]{familia_tiro.pdf}
+    \column{0.62\textwidth}\centering
+      \includegraphics[height=0.68\textheight]{curva_VA.pdf}
+  \end{columns}
+  \centering\small
+  $V^* = \num{35.394862}$ em $A^* = \num{1.1972}$ \ ($\approx \SI{35.4}{\micro\liter}$ de água)
+\end{frame}
+
+% [0:25]
+\begin{frame}{O SLSQP em ação ($V_0 = 20$)}
+  \begin{columns}[c]
+    \column{0.49\textwidth}
+      \quadro{slsqp_passo17.png}\\[2pt]
+      \centering\small passo 17
+    \column{0.49\textwidth}
+      \quadro{slsqp_final_vs_edo.png}\\[2pt]
+      \centering\small passo 47, sobre a solução da EDO
+  \end{columns}
+\end{frame}
+
+% [0:35]
+\begin{frame}{Comparação: PVI $\times$ SLSQP $\times$ lagrangiano aumentado}
+  \begin{columns}[c]
+    \column{0.42\textwidth}
+      \includegraphics[width=\linewidth]{comparacao_perfis.pdf}
+    \column{0.56\textwidth}
+      \tiny
+      \begin{tabular}{llcccc}
+        \toprule
+        $V$ & Método & $d$ & $\lambda$ & It. & $t$ (s) \\
+        \midrule
+        $V^*/3$ & EDO & 2,638192 & 0,367023 & -- & -- \\
+                & SLSQP & 2,644203 & 0,367151 & 52 & 0,01 \\
+                & L.A. & 2,644203 & 0,367151 & 4 (265) & 0,08 \\
+        \midrule
+        $V^*$ & EDO & 5,371101 & 0,150701 & -- & -- \\
+              & SLSQP & 5,253596 & 0,155719 & 55 & 0,01 \\
+              & L.A. & 5,253594 & 0,155719 & 5 (341) & 0,08 \\
+        \bottomrule
+      \end{tabular}
+      \medskip
+      \small Diferença para a EDO $=$ erro de discretização:
+      0,23\,\% ($V^*/3$), 2,2\,\% ($V^*$).
+  \end{columns}
+\end{frame}
+
+% [0:20]
+\begin{frame}{Convergência e custo ($V = 2V^*/3$)}
+  \centering
+  \includegraphics[width=0.85\linewidth]{convergencia.pdf}\\
+  \small Erro $\sim N^{-2}$; SLSQP \SI{0.01}{s} $\to$ \SI{0.21}{s},
+  L.A. \SI{0.03}{s} $\to$ \SI{0.30}{s} ($N = 8 \to 128$)
+\end{frame}
+
+% [0:25]
+\begin{frame}{Gota 3D no bico circular $\times$ EDO}
+  \centering
+  \includegraphics[width=0.9\linewidth]{eixo3d.pdf}\\
+  \small Malha $24\times48$ (1.105 variáveis, \SI{13.6}{s}): erro 0,32\,\% na altura,
+  0,14\,\% na pressão; ordem $\approx 2$ em $h$.
+\end{frame}
+
+% [0:25]
+\begin{frame}{Gotas sem simetria ($V = 20$, malha $12\times24$)}
+  \begin{columns}[c]
+    \column{0.32\textwidth}\centering
+      \quadro{gota3d_circular.png}\\ \small circular\\
+      $d = 3{,}51$, \ $E = 28{,}84$
+    \column{0.32\textwidth}\centering
+      \quadro{gota3d_quadrado.png}\\ \small quadrado\\
+      $d = 3{,}32$, \ $E = 28{,}65$
+    \column{0.32\textwidth}\centering
+      \quadro{gota3d_parede.png}\\ \small circular $+$ parede\\
+      $d = 3{,}59$, \ $E = 29{,}13$
+  \end{columns}
+\end{frame}
+
+% [0:20]
+\begin{frame}{A parede e as condições KKT}
+  \begin{columns}[c]
+    \column{0.45\textwidth}
+      \quadro{forca_parede.png}
+    \column{0.53\textwidth}
+      \begin{itemize}
+        \item \alert{20 de 121} restrições ativas
+        \item $\sigma_j > 0$ só onde o vértice toca; $\sigma_j = 0$ no resto
+        \item $\max_j \sigma_j = 0{,}090$, \ $\sum_j \sigma_j = 1{,}155$
+        \item $\sigma_j$ $=$ força da parede na gota
+        \item $E$: $28{,}84 \to 29{,}13$; \ $\lambda$: $0{,}276 \to 0{,}281$
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% [0:20]
+\begin{frame}{Conclusões}
+  \begin{enumerate}
+    \item A forma da gota é uma minimização com restrição, e o
+      \alert{multiplicador de Lagrange é a pressão} (2D e 3D).
+    \item SLSQP e lagrangiano aumentado chegam à mesma solução; a diferença para o
+      PVI é de segunda ordem.
+    \item O gradiente exato foi decisivo em 3D.
+    \item A formulação variacional resolve casos sem simetria (bico quadrado, parede).
+  \end{enumerate}
+  \medskip
+  \small Próximos passos: lagrangiano aumentado na malha 3D; vértices livres nas três direções.
+\end{frame}
+
+% =====================================================================
+% APÊNDICE (fora do tempo)
+% =====================================================================
+\appendix
+
+\begin{frame}{Apêndice: lagrangiano aumentado perto de $V^*$}
+  \begin{columns}[c]
+    \column{0.4\textwidth}\centering
+      \includegraphics[height=0.75\textheight]{descolamento.pdf}
+    \column{0.58\textwidth}
+      Com $\mu_0 = 10$, o 1º subproblema ignora a restrição; o método converge para
+      uma gota estrangulada com energia 17\,\% menor ($32{,}30$ contra $39{,}12$).
+      A gota em $V^*$ é só um mínimo local: fisicamente, o desprendimento.
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Apêndice: histórico do lagrangiano aumentado}
+  \centering
+  \includegraphics[width=0.9\linewidth]{historico_al.pdf}\\
+  \small $|h| \approx \lambda V_0/\mu_0 = 4{,}33\cdot10^{-3}$ previsto,
+  $4{,}34\cdot10^{-3}$ medido.
+\end{frame}
+
+\begin{frame}{Apêndice: multiplicador $\times$ pressão}
+  \centering
+  \includegraphics[width=0.7\linewidth]{lambda_volume.pdf}
+\end{frame}
+
+\begin{frame}{Apêndice: SLSQP no Exemplo 5.8 (Martins \& Ning)}
+  \begin{columns}[c]
+    \column{0.5\textwidth}
+      \includegraphics[width=\linewidth]{slsqp_livro.pdf}
+    \column{0.48\textwidth}
+      $\min x_1 + 2x_2$ s.a. $x_1^2/4 + x_2^2 = 1$. Partindo de $(2;\,0{,}5)$:
+      11 iterações. Em $(0, 0)$ o gradiente da restrição se anula e a
+      linearização não tem solução.
+  \end{columns}
+\end{frame}
+
+\end{document}
